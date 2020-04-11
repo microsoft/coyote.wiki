@@ -124,7 +124,7 @@ namespace CoyoteTest
             var request = new RequestEvent<string, string>(name);
             ActorId id = runtime.CreateActor(typeof(ExampleHttpServer), request);
             var response = await request.Completed.Task;
-            return View(response);
+            return new ActionResult<string>(response);
         }
     }
 }
