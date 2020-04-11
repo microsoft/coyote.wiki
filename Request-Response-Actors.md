@@ -1,6 +1,8 @@
 Suppose you want to invoke a series of Actors as part of the implementation of an HttpGet request.  This means you need an async "request/response" pattern.  Presumably you have some data type representing the request, call it `TRequest` and some data type representing the response you want to send back to the call from your HttpGet method, call it `TResponse`.  Then to use Coyote in this situation you can use a TaskCompletionSource to wait for your actors to produce that `TResponse`.  While mixing TaskCompletionSource and Actors is not technically supported, this one "external" use of TaskCompletionSource that does work.
 
-The following implementation shows how you can use a generic RequestResponseActor<TRequest, TResult> `Actor` to manage this.  An ExampleHttpServer shows how to use it, calling into your normal Coyote Actors (in this case a PingPongServer)  and then it finishes with an example [HttpGet] DoSomething method shows how to put it all together:
+The following implementation shows how you can use a generic RequestResponseActor<TRequest, TResult> `Actor` to manage this.  An ExampleHttpServer shows how to use it, calling into your normal Coyote Actors (in this case a PingPongServer)  and then it finishes with an example [HttpGet] DoSomething method shows how to put it all together.
+
+Some implementation notes follow this example below:
 
 ```c#
 using System;
@@ -127,3 +129,7 @@ namespace CoyoteTest
     }
 }
 ```
+
+Note: make sure that all actors created in handling this http request either stick around to be reused on subsequent request, or get Halted so they can be garbage collected.
+
+If an unhandled exception happens in an Actor it will also be automatically halted, so if you want long running actors you might need to watch the OnFailure event on the IActorRuntime.  In that case you could create a new IActorRuntime and flush the old.  But it might be more efficient to monitor the [OnException](https://microsoft.github.io/coyote/learn/ref/Microsoft.Coyote.Actors/Actor/OnException) method on each Actor and the [OnHaltAsync](https://microsoft.github.io/coyote/learn/ref/Microsoft.Coyote.Actors/Actor/OnHaltAsync) method so you can use to watch for these conditions and recover gracefully.
