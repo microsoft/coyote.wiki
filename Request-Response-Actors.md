@@ -1,0 +1,129 @@
+Suppose you want to invoke a series of Actors as part of the implementation of an HttpGet request.  This means you need an async "request/response" pattern.  Presumably you have some data type representing the request, call it `TRequest` and some data type representing the response you want to send back to the call from your HttpGet method, call it `TResponse`.  Then to use Coyote in this situation you can use a TaskCompletionSource to wait for your actors to produce that `TResponse`.  While mixing TaskCompletionSource and Actors is not technically supported, this one "external" use of TaskCompletionSource that does work.
+
+The following implementation shows how you can use a generic RequestResponseActor<TRequest, TResult> `Actor` to manage this.  An ExampleHttpServer shows how to use it, calling into your normal Coyote Actors (in this case a PingPongServer)  and then it finishes with an example [HttpGet] DoSomething method shows how to put it all together:
+
+```c#
+using System;
+using Microsoft.Coyote;
+using Microsoft.Coyote.Actors;
+using Microsoft.Coyote.Specifications;
+using Microsoft.Coyote.SystematicTesting;
+using Microsoft.Coyote.Tasks;
+
+namespace CoyoteTest
+{
+    public class RequestEvent<TRequest, TResult> : Event
+    {
+        public TRequest Request;
+        public Microsoft.Coyote.Tasks.TaskCompletionSource<TResult> Completed = TaskCompletionSource.Create<TResult>();
+
+        public RequestEvent(TRequest request)
+        {
+            this.Request = request;
+        }
+    }
+
+    public class RequestResponseActor<TRequest, TResult> : Actor
+    {
+        private RequestEvent<TRequest, TResult> Request;
+
+        protected override System.Threading.Tasks.Task OnInitializeAsync(Event initialEvent)
+        {
+            if (initialEvent is RequestEvent<TRequest, TResult> req)
+            {
+                this.Request = req;
+                ProcessRequest(req.Request);
+            }
+            return base.OnInitializeAsync(initialEvent);
+        }
+
+        protected virtual void ProcessRequest(TRequest request)
+        {
+            throw new NotImplementedException();
+        }
+
+
+        protected void FinishRequest(TResult response)
+        {
+            this.Request.Completed.SetResult(response);
+        }
+    }
+
+    [OnEventDoAction(typeof(PingEvent), nameof(HandlePing))]
+    public class PingPongServer : Actor
+    {
+        public class PingEvent : Event
+        {
+            public string Message;
+            public ActorId Caller;
+        }
+        public class PongEvent : Event
+        {
+            public string Message;
+        }
+
+        private void HandlePing(Event e)
+        {
+            if (e is PingEvent p)
+            {
+                this.SendEvent(p.Caller, new PongEvent() { Message = "Received: " + p.Message });
+            }
+        }
+
+    }
+
+    [OnEventDoAction(typeof(PingPongServer.PongEvent), nameof(HandlePong))]
+    public class ExampleHttpServer : RequestResponseActor<string, string>
+    {
+        protected override void ProcessRequest(string request)
+        {
+            var id = this.CreateActor(typeof(PingPongServer));
+            this.SendEvent(id, new PingPongServer.PingEvent() { Caller = this.Id, Message = request });
+        }
+
+        public void HandlePong(Event e)
+        {
+            string msg = ((PingPongServer.PongEvent)e).Message;
+            this.FinishRequest(msg);
+        }
+    }
+
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            IActorRuntime runtime = RuntimeFactory.Create();
+
+            Execute(runtime);
+
+            Console.ReadLine();
+        }
+
+        [Test]
+        public static async Microsoft.Coyote.Tasks.Task Execute(IActorRuntime runtime)
+        {
+            MyController controller = new MyController(runtime);
+            await controller.DoSomething("Hello world!");
+        }
+    }
+
+    class MyController
+    {
+        IActorRuntime runtime;
+
+        public MyController(IActorRuntime runtime)
+        {
+            this.runtime = runtime;
+        }
+
+        [HttpGet]
+        public async Microsoft.Coyote.Tasks.Task<ActionResult> DoSomething(string name)
+        {
+            var request = new RequestEvent<string, string>(name);
+            ActorId id = runtime.CreateActor(typeof(ExampleHttpServer), request);
+            var response = await request.Completed.Task;
+            return View(response);
+        }
+    }
+}
+```
