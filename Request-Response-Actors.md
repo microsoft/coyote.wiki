@@ -133,3 +133,5 @@ namespace CoyoteTest
 Note: make sure that all actors created in handling this http request either stick around to be reused on subsequent requests, or get Halted so they can be garbage collected.
 
 If an unhandled exception happens in an Actor it will also be automatically halted, so if you want long running actors you might need to watch the OnFailure event on the IActorRuntime.  In that case you could create a new IActorRuntime and flush the old.  But it might be more efficient to monitor the [OnException](https://microsoft.github.io/coyote/learn/ref/Microsoft.Coyote.Actors/Actor/OnException) method on each Actor and the [OnHaltAsync](https://microsoft.github.io/coyote/learn/ref/Microsoft.Coyote.Actors/Actor/OnHaltAsync) method so you can  watch for these conditions and recover gracefully.
+
+For a full ASP.NET example of this see [https://github.com/nanderto/FirstAspNetCoyote/](https://github.com/nanderto/FirstAspNetCoyote/).
